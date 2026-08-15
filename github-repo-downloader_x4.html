@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>gh-clone — repository downloader</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --bg-panel:#0f141c;
+    --border:#30363d;
+    --text:#c9d1d9;
+    --muted:#8b949e;
+    --green:#3fb950;
+    --green-dim:#2ea043;
+    --red:#f85149;
+    --blue:#58a6ff;
+    --yellow:#d29922;
+    --font-mono: "JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-mono);
+    min-height:100vh;
+  }
+  body{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 16px 80px;
+  }
+
+  .term{
+    width:100%;
+    max-width:860px;
+    border:1px solid var(--border);
+    border-radius:8px;
+    background:var(--bg-panel);
+    box-shadow:0 0 0 1px rgba(0,0,0,.2), 0 20px 60px rgba(0,0,0,.5);
+    overflow:hidden;
+  }
+  .term-chrome{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:10px 14px;
+    background:#161b22;
+    border-bottom:1px solid var(--border);
+  }
+  .dot{width:11px;height:11px;border-radius:50%;}
+  .dot.r{background:#ff5f56;}
+  .dot.y{background:#ffbd2e;}
+  .dot.g{background:#27c93f;}
+  .term-title{
+    margin-left:8px;
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:.02em;
+  }
+
+  .term-body{
+    padding:20px 20px 24px;
+  }
+
+  .prompt-line{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:15px;
+    flex-wrap:wrap;
+  }
+  .prompt-sym{color:var(--green);font-weight:700;}
+  .prompt-cmd{color:var(--blue);}
+  .prompt-input-wrap{
+    display:flex;
+    align-items:center;
+    flex:1;
+    min-width:180px;
+    background:transparent;
+    border-bottom:1px solid var(--border);
+    padding:2px 0;
+  }
+  #username{
+    flex:1;
+    background:transparent;
+    border:none;
+    outline:none;
+    color:var(--text);
+    font-family:var(--font-mono);
+    font-size:15px;
+    caret-color:var(--green);
+    min-width:0;
+  }
+  #username::placeholder{color:var(--muted);}
+
+  .cursor{
+    display:inline-block;
+    width:8px;height:16px;
+    background:var(--green);
+    margin-left:2px;
+    animation:blink 1s step-end infinite;
+  }
+  @keyframes blink{50%{opacity:0;}}
+
+  .hint{
+    color:var(--muted);
+    font-size:12px;
+    margin-top:8px;
+    padding-left:20px;
+  }
+  .hint kbd{
+    background:#161b22;
+    border:1px solid var(--border);
+    border-radius:3px;
+    padding:1px 5px;
+    font-size:11px;
+    color:var(--text);
+  }
+  .token-link{
+    color:var(--blue);
+    text-decoration:none;
+    font-size:12px;
+  }
+  .token-link:hover{text-decoration:underline;}
+  .token-row{
+    margin-top:10px;
+    padding-left:20px;
+  }
+  .token-row .prompt-input-wrap{border-bottom-color:var(--border);}
+  #token{
+    flex:1;
+    background:transparent;
+    border:none;
+    outline:none;
+    color:var(--text);
+    font-family:var(--font-mono);
+    font-size:13px;
+    min-width:0;
+  }
+  #token::placeholder{color:var(--muted);}
+
+  .log{
+    margin-top:18px;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    font-size:13px;
+  }
+  .log-line{color:var(--muted);}
+  .log-line.ok{color:var(--green);}
+  .log-line.err{color:var(--red);}
+  .log-line .path{color:var(--blue);}
+
+  .toolbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-top:22px;
+    padding-top:16px;
+    border-top:1px solid var(--border);
+    gap:12px;
+    flex-wrap:wrap;
+  }
+  .count{
+    font-size:13px;
+    color:var(--muted);
+  }
+  .count strong{color:var(--text);}
+
+  button{
+    font-family:var(--font-mono);
+    cursor:pointer;
+  }
+  .btn{
+    background:#161b22;
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:8px 14px;
+    border-radius:6px;
+    font-size:13px;
+    transition:border-color .15s, color .15s, background .15s;
+  }
+  .btn:hover{border-color:var(--blue);color:var(--blue);}
+  .btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+
+  .btn-all{
+    background:linear-gradient(180deg,#1c7a34,var(--green-dim));
+    border:1px solid var(--green-dim);
+    color:#fff;
+    font-weight:600;
+  }
+  .btn-all:hover{background:linear-gradient(180deg,#22913e,var(--green));border-color:var(--green);color:#fff;}
+  .btn-all:disabled{background:#21262d;border-color:var(--border);color:var(--muted);}
+
+  .repos{
+    margin-top:18px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+
+  .repo{
+    border:1px solid var(--border);
+    border-radius:6px;
+    background:#0d1117;
+    padding:14px 16px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    flex-wrap:wrap;
+    transition:border-color .15s;
+  }
+  .repo:hover{border-color:#4d5560;}
+
+  .repo-info{min-width:0;flex:1;}
+  .repo-name{
+    color:var(--blue);
+    font-size:14.5px;
+    font-weight:600;
+    word-break:break-word;
+  }
+  .repo-name .priv{
+    font-size:10px;
+    color:var(--yellow);
+    border:1px solid var(--yellow);
+    border-radius:20px;
+    padding:1px 7px;
+    margin-left:8px;
+    vertical-align:middle;
+  }
+  .repo-desc{
+    color:var(--muted);
+    font-size:12.5px;
+    margin-top:4px;
+    line-height:1.4;
+  }
+  .repo-meta{
+    margin-top:8px;
+    display:flex;
+    gap:14px;
+    font-size:11.5px;
+    color:var(--muted);
+    flex-wrap:wrap;
+  }
+  .repo-meta span{display:inline-flex;align-items:center;gap:4px;}
+  .lang-dot{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--green);
+    display:inline-block;
+  }
+
+  .repo-dl{
+    flex-shrink:0;
+    background:#161b22;
+    border:1px solid var(--border);
+    color:var(--green);
+    padding:7px 12px;
+    border-radius:6px;
+    font-size:12.5px;
+    white-space:nowrap;
+  }
+  .repo-dl:hover{border-color:var(--green);background:#0d1f14;}
+  .repo-dl.done{color:var(--muted);border-color:var(--border);}
+  .repo-dl.failed{color:var(--red);border-color:var(--red);}
+
+  .empty-state{
+    margin-top:24px;
+    text-align:center;
+    color:var(--muted);
+    font-size:13px;
+    padding:30px 10px;
+    border:1px dashed var(--border);
+    border-radius:8px;
+  }
+
+  .spinner{
+    display:inline-block;
+    width:12px;height:12px;
+    border:2px solid var(--border);
+    border-top-color:var(--green);
+    border-radius:50%;
+    animation:spin .7s linear infinite;
+    vertical-align:middle;
+    margin-right:6px;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  footer{
+    margin-top:18px;
+    font-size:11px;
+    color:#484f58;
+    text-align:center;
+  }
+
+  .lang-switch{
+    display:flex;
+    gap:4px;
+    margin-left:auto;
+  }
+  .lang-btn{
+    background:transparent;
+    border:1px solid var(--border);
+    color:var(--muted);
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    padding:3px 7px;
+    border-radius:4px;
+    cursor:pointer;
+    letter-spacing:.03em;
+    transition:border-color .15s, color .15s, background .15s;
+  }
+  .lang-btn:hover{color:var(--text);border-color:#4d5560;}
+  .lang-btn.active{color:var(--bg);background:var(--blue);border-color:var(--blue);font-weight:600;}
+
+  @media (max-width:520px){
+    .repo{flex-direction:column;align-items:flex-start;}
+    .repo-dl{width:100%;text-align:center;}
+    .toolbar{flex-direction:column;align-items:stretch;}
+  }
+</style>
+</head>
+<body>
+
+<div class="term" role="application" aria-label="GitHub repository downloader">
+  <div class="term-chrome">
+    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span class="term-title" data-i18n="termTitle">gh-clone — offline repository downloader</span>
+    <div class="lang-switch" role="group" aria-label="Language / Idioma / Idioma">
+      <button class="lang-btn" type="button" data-lang="pt">PT</button>
+      <button class="lang-btn" type="button" data-lang="en">EN</button>
+      <button class="lang-btn" type="button" data-lang="es">ES</button>
+    </div>
+  </div>
+
+  <div class="term-body">
+    <div class="prompt-line">
+      <span class="prompt-sym">$</span>
+      <span class="prompt-cmd">gh user</span>
+      <div class="prompt-input-wrap">
+        <input id="username" type="text" placeholder="username" autocomplete="off" spellcheck="false" aria-label="GitHub username">
+        <span class="cursor" aria-hidden="true"></span>
+      </div>
+      <button class="btn" id="fetchBtn" type="button" data-i18n="fetchBtn">buscar repositórios</button>
+    </div>
+    <div class="hint">
+      <kbd>Enter</kbd> <span data-i18n="hintEnter">busca</span> &nbsp; <kbd>Esc</kbd> <span data-i18n="hintEsc">limpa / cancela</span> &nbsp;·&nbsp;
+      <a href="#" id="tokenToggle" class="token-link" data-i18n="tokenToggle">usar token (evita limite de requisições)</a>
+    </div>
+
+    <div class="prompt-line token-row" id="tokenRow" hidden>
+      <span class="prompt-sym">$</span>
+      <span class="prompt-cmd">export</span>
+      <div class="prompt-input-wrap">
+        <input id="token" type="password" placeholder="ghp_xxx (opcional, fica só na memória, nunca é salvo)" autocomplete="off" spellcheck="false" aria-label="GitHub personal access token opcional" data-i18n-placeholder="tokenPlaceholder" data-i18n-aria="tokenAria">
+      </div>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <div id="toolbarWrap"></div>
+    <div class="repos" id="repos"></div>
+    <div id="emptyWrap"></div>
+  </div>
+</div>
+
+<footer data-i18n="footer">roda 100% no navegador — sem servidor, sem build. usa a API pública do GitHub.</footer>
+
+<script>
+(function(){
+  const TRANSLATIONS = {
+    pt: {
+      htmlLang: 'pt-BR',
+      dateLocale: 'pt-BR',
+      pageTitle: 'gh-clone — repository downloader',
+      termTitle: 'gh-clone — downloader de repositórios offline',
+      fetchBtn: 'buscar repositórios',
+      fetchBtnLoading: 'buscando…',
+      hintEnter: 'busca',
+      hintEsc: 'limpa / cancela',
+      tokenToggle: 'usar token (evita limite de requisições)',
+      tokenPlaceholder: 'ghp_xxx (opcional, fica só na memória, nunca é salvo)',
+      tokenAria: 'GitHub personal access token opcional',
+      footer: 'roda 100% no navegador — sem servidor, sem build. usa a API pública do GitHub.',
+      logSearching: (u) => `buscando repositórios públicos…`,
+      logCmd: (u) => `$ gh user ${u}`,
+      logFound: (n) => `✓ ${n} repositório${n===1?'':'s'} encontrado${n===1?'':'s'}.`,
+      logCancelled: 'busca cancelada.',
+      logNotFound: (u) => `✗ usuário "${u}" não encontrado no GitHub.`,
+      logBadToken: '✗ token inválido ou expirado. remova-o ou gere um novo em github.com/settings/tokens.',
+      logRateLimit: '✗ limite de requisições da API do GitHub atingido (60/hora sem token).',
+      logRateLimitReset: (t) => ` renova às ${t}.`,
+      logRateLimitToken: ' use um token (link acima) para subir o limite para 5000/hora.',
+      logGenericError: (m) => `✗ erro ao buscar repositórios: ${m}`,
+      emptyState: (u) => `nenhum repositório público encontrado para "${u}".`,
+      countText: (n) => `<strong>${n}</strong> repositório${n===1?'':'s'} encontrado${n===1?'':'s'}`,
+      downloadAllBtn: '⬇ clone --all',
+      noDescription: 'sem descrição',
+      updatedAt: (d) => `atualizado em ${d}`,
+      repoDl: '⬇ clone',
+      repoDlDone: '✓ baixado',
+      repoDlFailed: '✗ falhou',
+      downloadAllStart: (n) => `iniciando download de ${n} repositórios (um por vez, com intervalo de 1s)…`,
+      downloadAllPermission: '  se o navegador perguntar algo como "permitir múltiplos downloads?", clique em permitir — isso é normal.',
+      downloadAllProgress: (i, n, name) => `baixando ${i}/${n} — ${name}.zip`,
+      downloadAllDone: (n) => `✓ todos os ${n} downloads foram disparados — confira a pasta de downloads do navegador.`,
+    },
+    en: {
+      htmlLang: 'en-US',
+      dateLocale: 'en-US',
+      pageTitle: 'gh-clone — repository downloader',
+      termTitle: 'gh-clone — offline repository downloader',
+      fetchBtn: 'fetch repositories',
+      fetchBtnLoading: 'fetching…',
+      hintEnter: 'search',
+      hintEsc: 'clear / cancel',
+      tokenToggle: 'use a token (avoids rate limit)',
+      tokenPlaceholder: 'ghp_xxx (optional, stays in memory only, never saved)',
+      tokenAria: 'GitHub personal access token (optional)',
+      footer: 'runs 100% in the browser — no server, no build. uses the public GitHub API.',
+      logSearching: (u) => `fetching public repositories…`,
+      logCmd: (u) => `$ gh user ${u}`,
+      logFound: (n) => `✓ ${n} repositor${n===1?'y':'ies'} found.`,
+      logCancelled: 'search cancelled.',
+      logNotFound: (u) => `✗ user "${u}" not found on GitHub.`,
+      logBadToken: '✗ invalid or expired token. remove it or generate a new one at github.com/settings/tokens.',
+      logRateLimit: '✗ GitHub API rate limit reached (60/hour without a token).',
+      logRateLimitReset: (t) => ` resets at ${t}.`,
+      logRateLimitToken: ' use a token (link above) to raise the limit to 5000/hour.',
+      logGenericError: (m) => `✗ error fetching repositories: ${m}`,
+      emptyState: (u) => `no public repositories found for "${u}".`,
+      countText: (n) => `<strong>${n}</strong> repositor${n===1?'y':'ies'} found`,
+      downloadAllBtn: '⬇ clone --all',
+      noDescription: 'no description',
+      updatedAt: (d) => `updated on ${d}`,
+      repoDl: '⬇ clone',
+      repoDlDone: '✓ downloaded',
+      repoDlFailed: '✗ failed',
+      downloadAllStart: (n) => `starting download of ${n} repositories (one at a time, 1s apart)…`,
+      downloadAllPermission: '  if the browser asks something like "allow multiple downloads?", click allow — that\'s normal.',
+      downloadAllProgress: (i, n, name) => `downloading ${i}/${n} — ${name}.zip`,
+      downloadAllDone: (n) => `✓ all ${n} downloads were triggered — check your browser's downloads folder.`,
+    },
+    es: {
+      htmlLang: 'es-ES',
+      dateLocale: 'es-ES',
+      pageTitle: 'gh-clone — repository downloader',
+      termTitle: 'gh-clone — descargador de repositorios offline',
+      fetchBtn: 'buscar repositorios',
+      fetchBtnLoading: 'buscando…',
+      hintEnter: 'busca',
+      hintEsc: 'limpia / cancela',
+      tokenToggle: 'usar token (evita el límite de peticiones)',
+      tokenPlaceholder: 'ghp_xxx (opcional, se guarda solo en memoria, nunca se guarda)',
+      tokenAria: 'token de acceso personal de GitHub (opcional)',
+      footer: 'funciona 100% en el navegador — sin servidor, sin build. usa la API pública de GitHub.',
+      logSearching: (u) => `buscando repositorios públicos…`,
+      logCmd: (u) => `$ gh user ${u}`,
+      logFound: (n) => `✓ ${n} repositorio${n===1?'':'s'} encontrado${n===1?'':'s'}.`,
+      logCancelled: 'búsqueda cancelada.',
+      logNotFound: (u) => `✗ usuario "${u}" no encontrado en GitHub.`,
+      logBadToken: '✗ token inválido o expirado. elimínalo o genera uno nuevo en github.com/settings/tokens.',
+      logRateLimit: '✗ se alcanzó el límite de peticiones de la API de GitHub (60/hora sin token).',
+      logRateLimitReset: (t) => ` se renueva a las ${t}.`,
+      logRateLimitToken: ' usa un token (enlace arriba) para subir el límite a 5000/hora.',
+      logGenericError: (m) => `✗ error al buscar repositorios: ${m}`,
+      emptyState: (u) => `no se encontraron repositorios públicos para "${u}".`,
+      countText: (n) => `<strong>${n}</strong> repositorio${n===1?'':'s'} encontrado${n===1?'':'s'}`,
+      downloadAllBtn: '⬇ clone --all',
+      noDescription: 'sin descripción',
+      updatedAt: (d) => `actualizado el ${d}`,
+      repoDl: '⬇ clone',
+      repoDlDone: '✓ descargado',
+      repoDlFailed: '✗ falló',
+      downloadAllStart: (n) => `iniciando la descarga de ${n} repositorios (uno a la vez, con 1s de intervalo)…`,
+      downloadAllPermission: '  si el navegador pregunta algo como "¿permitir varias descargas?", haz clic en permitir — es normal.',
+      downloadAllProgress: (i, n, name) => `descargando ${i}/${n} — ${name}.zip`,
+      downloadAllDone: (n) => `✓ se dispararon las ${n} descargas — revisa la carpeta de descargas del navegador.`,
+    },
+  };
+
+  let currentLang = 'pt';
+  function t(key){ return TRANSLATIONS[currentLang][key]; }
+
+  function applyStaticTranslations(){
+    document.documentElement.lang = t('htmlLang');
+    document.title = t('pageTitle');
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+      el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+    });
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lang === currentLang);
+    });
+    if(!fetchBtn.disabled){
+      fetchBtn.textContent = t('fetchBtn');
+    }
+  }
+
+  document.querySelectorAll('.lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentLang = btn.dataset.lang;
+      applyStaticTranslations();
+    });
+  });
+
+  const usernameInput = document.getElementById('username');
+  const tokenInput = document.getElementById('token');
+  const tokenToggle = document.getElementById('tokenToggle');
+  const tokenRow = document.getElementById('tokenRow');
+  const fetchBtn = document.getElementById('fetchBtn');
+  const logEl = document.getElementById('log');
+  const reposEl = document.getElementById('repos');
+  const toolbarWrap = document.getElementById('toolbarWrap');
+  const emptyWrap = document.getElementById('emptyWrap');
+
+  let currentRepos = [];
+  let activeController = null;
+
+  tokenToggle.addEventListener('click', (e) => {
+    e.preventDefault();
+    tokenRow.hidden = !tokenRow.hidden;
+    if(!tokenRow.hidden) tokenInput.focus();
+  });
+
+  function log(msg, cls){
+    const line = document.createElement('div');
+    line.className = 'log-line' + (cls ? ' ' + cls : '');
+    line.textContent = msg;
+    logEl.appendChild(line);
+    return line;
+  }
+
+  function clearOutput(){
+    logEl.innerHTML = '';
+    reposEl.innerHTML = '';
+    toolbarWrap.innerHTML = '';
+    emptyWrap.innerHTML = '';
+    currentRepos = [];
+  }
+
+  function setLoading(isLoading){
+    fetchBtn.disabled = isLoading;
+    fetchBtn.textContent = isLoading ? t('fetchBtnLoading') : t('fetchBtn');
+  }
+
+  async function fetchAllRepos(username, signal){
+    const headers = { 'Accept': 'application/vnd.github+json' };
+    const token = tokenInput.value.trim();
+    if(token) headers['Authorization'] = 'Bearer ' + token;
+
+    let page = 1;
+    let all = [];
+    while(true){
+      const res = await fetch(
+        `https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=100&page=${page}&sort=updated`,
+        { signal, headers }
+      );
+      if(res.status === 404){
+        throw new Error('NOT_FOUND');
+      }
+      if(res.status === 401){
+        throw new Error('BAD_TOKEN');
+      }
+      if(res.status === 403){
+        const remaining = res.headers.get('x-ratelimit-remaining');
+        const reset = res.headers.get('x-ratelimit-reset');
+        throw new Error('RATE_LIMIT' + (reset ? '|' + reset : ''));
+      }
+      if(!res.ok){
+        throw new Error('HTTP_' + res.status);
+      }
+      const data = await res.json();
+      all = all.concat(data);
+      if(data.length < 100) break;
+      page++;
+    }
+    return all;
+  }
+
+  function repoZipUrl(repo){
+    const branch = repo.default_branch || 'main';
+    return `https://github.com/${repo.full_name}/archive/refs/heads/${encodeURIComponent(branch)}.zip`;
+  }
+
+  function triggerDownload(url){
+    // A short-lived hidden iframe triggers the browser's native download
+    // (GitHub sends Content-Disposition: attachment) without navigating the
+    // page. A fresh iframe per call (instead of reusing one) means a fast
+    // "download all" loop never cancels an in-flight download by swapping
+    // the src before headers arrive, and the same button can be clicked
+    // any number of times.
+    const frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    frame.src = url;
+    document.body.appendChild(frame);
+    setTimeout(() => frame.remove(), 8000);
+  }
+
+  function renderRepos(repos, username){
+    reposEl.innerHTML = '';
+
+    if(repos.length === 0){
+      emptyWrap.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'empty-state';
+      div.textContent = t('emptyState')(username);
+      emptyWrap.appendChild(div);
+      toolbarWrap.innerHTML = '';
+      return;
+    }
+
+    toolbarWrap.innerHTML = '';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'toolbar';
+    toolbar.innerHTML = `
+      <div class="count">${t('countText')(repos.length)}</div>
+      <button class="btn btn-all" id="downloadAllBtn" type="button">${t('downloadAllBtn')}</button>
+    `;
+    toolbarWrap.appendChild(toolbar);
+
+    document.getElementById('downloadAllBtn').addEventListener('click', () => downloadAll(repos));
+
+    repos.forEach(repo => {
+      const card = document.createElement('div');
+      card.className = 'repo';
+      const desc = repo.description ? escapeHtml(repo.description) : t('noDescription');
+      const updated = new Date(repo.updated_at).toLocaleDateString(t('dateLocale'));
+      card.innerHTML = `
+        <div class="repo-info">
+          <div class="repo-name">${escapeHtml(repo.name)}${repo.private ? '<span class="priv">private</span>' : ''}</div>
+          <div class="repo-desc">${desc}</div>
+          <div class="repo-meta">
+            ${repo.language ? `<span><span class="lang-dot"></span>${escapeHtml(repo.language)}</span>` : ''}
+            <span>★ ${repo.stargazers_count}</span>
+            <span>${t('updatedAt')(updated)}</span>
+          </div>
+        </div>
+        <button class="repo-dl" type="button" data-repo="${escapeHtml(repo.full_name)}">${t('repoDl')}</button>
+      `;
+      reposEl.appendChild(card);
+    });
+
+    reposEl.querySelectorAll('.repo-dl').forEach((btn, i) => {
+      btn.addEventListener('click', () => {
+        const repo = repos[i];
+        triggerDownload(repoZipUrl(repo));
+        flashDownloaded(btn);
+      });
+    });
+  }
+
+  function flashDownloaded(btn){
+    if(btn._flashTimer) clearTimeout(btn._flashTimer);
+    btn.textContent = t('repoDlDone');
+    btn.classList.remove('failed');
+    btn.classList.add('done');
+    btn._flashTimer = setTimeout(() => {
+      btn.textContent = t('repoDl');
+      btn.classList.remove('done');
+    }, 1400);
+  }
+
+  function flashFailed(btn){
+    if(btn._flashTimer) clearTimeout(btn._flashTimer);
+    btn.textContent = t('repoDlFailed');
+    btn.classList.remove('done');
+    btn.classList.add('failed');
+    btn._flashTimer = setTimeout(() => {
+      btn.textContent = t('repoDl');
+      btn.classList.remove('failed');
+    }, 2200);
+  }
+
+  async function downloadAll(repos){
+    const btn = document.getElementById('downloadAllBtn');
+    btn.disabled = true;
+    log(t('downloadAllStart')(repos.length));
+    log(t('downloadAllPermission'), 'ok');
+    const progressLine = log('');
+    try{
+      const cardBtns = reposEl.querySelectorAll('.repo-dl');
+      for(let i = 0; i < repos.length; i++){
+        const repo = repos[i];
+        progressLine.textContent = t('downloadAllProgress')(i + 1, repos.length, repo.name);
+        progressLine.className = 'log-line ok';
+        try{
+          triggerDownload(repoZipUrl(repo));
+          if(cardBtns[i]) flashDownloaded(cardBtns[i]);
+        }catch(itemErr){
+          if(cardBtns[i]) flashFailed(cardBtns[i]);
+        }
+        if(i < repos.length - 1){
+          await new Promise(r => setTimeout(r, 1000));
+        }
+      }
+      progressLine.textContent = t('downloadAllDone')(repos.length);
+    }finally{
+      btn.disabled = false;
+    }
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  async function runFetch(){
+    const username = usernameInput.value.trim();
+    if(!username){
+      usernameInput.focus();
+      return;
+    }
+    clearOutput();
+    setLoading(true);
+    log(t('logCmd')(username));
+    log(t('logSearching')(username));
+
+    activeController = new AbortController();
+    try{
+      const repos = await fetchAllRepos(username, activeController.signal);
+      log(t('logFound')(repos.length), 'ok');
+      renderRepos(repos, username);
+    }catch(err){
+      if(err.name === 'AbortError'){
+        log(t('logCancelled'), 'err');
+        return;
+      }
+      if(err.message === 'NOT_FOUND'){
+        log(t('logNotFound')(username), 'err');
+      }else if(err.message === 'BAD_TOKEN'){
+        log(t('logBadToken'), 'err');
+      }else if(err.message.startsWith('RATE_LIMIT')){
+        const parts = err.message.split('|');
+        let msg = t('logRateLimit');
+        if(parts[1]){
+          const resetDate = new Date(parseInt(parts[1], 10) * 1000);
+          msg += t('logRateLimitReset')(resetDate.toLocaleTimeString(t('dateLocale')));
+        }
+        msg += t('logRateLimitToken');
+        log(msg, 'err');
+      }else{
+        log(t('logGenericError')(err.message), 'err');
+      }
+    }finally{
+      setLoading(false);
+      activeController = null;
+    }
+  }
+
+  fetchBtn.addEventListener('click', runFetch);
+
+  usernameInput.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      runFetch();
+    }else if(e.key === 'Escape'){
+      e.preventDefault();
+      if(activeController){
+        activeController.abort();
+      }
+      usernameInput.value = '';
+      clearOutput();
+      usernameInput.focus();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if(e.key === 'Escape' && document.activeElement !== usernameInput){
+      if(activeController){
+        activeController.abort();
+      }
+      clearOutput();
+      usernameInput.value = '';
+      usernameInput.focus();
+    }
+  });
+
+  applyStaticTranslations();
+  usernameInput.focus();
+})();
+</script>
+</body>
+</html>
